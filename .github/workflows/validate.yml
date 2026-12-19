@@ -22,7 +22,7 @@ jobs:
           docker compose start db
           curl --retry 30 --retry-all-errors --retry-delay 2 --fail http://127.0.0.1:8080/ | grep '"database":"connected"'
       - name: Image vulnerability gate
-        uses: aquasecurity/trivy-action@0.36.0
+        uses: aquasecurity/trivy-action@v0.36.0
         with:
           image-ref: docker-laravel-mysql-cicd-app
           format: table
