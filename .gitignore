@@ -1,0 +1,4 @@
+secrets/
+.env
+*.sql
+*.sql.gz

@@ -1,0 +1,5 @@
+secrets
+.git
+.env
+*.sql
+*.sql.gz

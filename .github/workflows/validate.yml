@@ -1,0 +1,34 @@
+name: Container integration
+on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          mkdir -p secrets
+          openssl rand -hex 24 > secrets/db_password
+          openssl rand -hex 24 > secrets/root_password
+      - run: docker compose config --quiet
+      - run: docker compose up -d --build
+      - run: |
+          curl --retry 30 --retry-all-errors --retry-delay 2 --fail http://127.0.0.1:8080/healthz
+          curl --retry 20 --retry-all-errors --retry-delay 2 --fail http://127.0.0.1:8080/ | grep '"database":"connected"'
+          docker compose stop db
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8080/)" = 503
+          docker compose start db
+          curl --retry 30 --retry-all-errors --retry-delay 2 --fail http://127.0.0.1:8080/ | grep '"database":"connected"'
+      - name: Image vulnerability gate
+        uses: aquasecurity/trivy-action@0.36.0
+        with:
+          image-ref: docker-laravel-mysql-cicd-app
+          format: table
+          exit-code: '1'
+          severity: HIGH,CRITICAL
+      - if: failure()
+        run: docker compose logs --tail=100
+      - if: always()
+        run: docker compose down -v
