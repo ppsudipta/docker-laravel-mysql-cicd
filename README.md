@@ -1,5 +1,7 @@
 # Containerized PHP Application Delivery | Nginx, PHP-FPM & MySQL
 
+[![CI](https://github.com/ppsudipta/docker-laravel-mysql-cicd/actions/workflows/validate.yml/badge.svg?branch=main)](https://github.com/ppsudipta/docker-laravel-mysql-cicd/actions/workflows/validate.yml)
+
 A production-oriented container delivery reference for a PHP runtime and relational database. The included service is a minimal PHP readiness API, not a full Laravel application.
 
 ## Architecture
