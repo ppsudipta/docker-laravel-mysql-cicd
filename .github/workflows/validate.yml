@@ -13,14 +13,35 @@ jobs:
           openssl rand -hex 24 > secrets/db_password
           openssl rand -hex 24 > secrets/root_password
       - run: docker compose config --quiet
-      - run: docker compose up -d --build
-      - run: |
-          curl --retry 30 --retry-all-errors --retry-delay 2 --fail http://127.0.0.1:8080/healthz
-          curl --retry 20 --retry-all-errors --retry-delay 2 --fail http://127.0.0.1:8080/ | grep '"database":"connected"'
+      - name: Build and wait for authenticated database health
+        run: docker compose up -d --build --wait --wait-timeout 120
+      - name: Verify readiness, database outage and recovery
+        run: |
+          set -euo pipefail
+          wait_ready() {
+            for attempt in {1..15}; do
+              if body=$(curl -fsS --connect-timeout 3 --max-time 25 http://127.0.0.1:8080/) && \
+                jq -e '.status == "ok" and .database == "connected"' <<<"$body" >/dev/null; then
+                printf '%s\n' "$body"
+                return 0
+              fi
+              sleep 2
+            done
+            echo "Database readiness did not recover" >&2
+            return 1
+          }
+          curl -fsS --retry 15 --retry-all-errors --retry-delay 2 --max-time 10 http://127.0.0.1:8080/healthz | jq -e '.status == "ok"'
+          wait_ready
           docker compose stop db
-          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8080/)" = 503
+          # Liveness must stay independent of database readiness.
+          curl -fsS --max-time 10 http://127.0.0.1:8080/healthz | jq -e '.status == "ok"'
+          body_file=$(mktemp)
+          status=$(curl -sS --connect-timeout 3 --max-time 25 -o "$body_file" -w '%{http_code}' http://127.0.0.1:8080/)
+          echo "Database outage HTTP status: $status"
+          test "$status" = 503
+          jq -e '.status == "unavailable"' "$body_file"
           docker compose start db
-          curl --retry 30 --retry-all-errors --retry-delay 2 --fail http://127.0.0.1:8080/ | grep '"database":"connected"'
+          wait_ready
       - name: Image vulnerability gate
         uses: aquasecurity/trivy-action@v0.36.0
         with:
